@@ -29,16 +29,19 @@ export async function fetchCodex (stored: StoredSession, now: string): Promise<A
   ])
   const usage = object(usageRaw) ?? {}
   const rate = object(usage.rate_limit)
-  const windows = [
-    windowFrom(rate?.primary_window, 'primary', 'Primary'),
-    windowFrom(rate?.secondary_window, 'secondary', 'Secondary'),
-  ].filter((window): window is UsageWindow => window !== undefined)
   const extras = Array.isArray(usage.additional_rate_limits) ? usage.additional_rate_limits : []
+  const hasSparkLimit = extras.some(raw => isSparkLimit(object(raw)))
+  const mainScope = hasSparkLimit ? 'All other models' : undefined
+  const windows = [
+    windowFrom(rate?.primary_window, 'primary', 'Primary', mainScope),
+    windowFrom(rate?.secondary_window, 'secondary', 'Secondary', mainScope),
+  ].filter((window): window is UsageWindow => window !== undefined)
   for (const [index, raw] of extras.entries()) {
     const extra = object(raw)
     const extraRate = object(extra?.rate_limit)
-    const label = string(extra?.limit_name) ?? string(extra?.metered_feature) ?? `Additional ${index + 1}`
-    const item = windowFrom(extraRate?.primary_window, `extra-${index}`, label)
+    const rawLabel = string(extra?.limit_name) ?? string(extra?.metered_feature) ?? `Additional ${index + 1}`
+    const scope = isSparkLimit(extra) ? 'Spark' : rawLabel
+    const item = windowFrom(extraRate?.primary_window, `extra-${index}`, rawLabel, scope)
     if (item) {
       windows.push(item)
     }
@@ -65,6 +68,11 @@ function expired (session: CodexSession): boolean {
   return Boolean(session.expiresAt && Date.parse(session.expiresAt) < Date.now() + 60_000)
 }
 
+function isSparkLimit (raw: Record<string, unknown> | undefined): boolean {
+  const name = string(raw?.limit_name)?.toLowerCase()
+  return name?.includes('spark') === true || string(raw?.metered_feature) === 'codex_bengalfox'
+}
+
 async function refresh (stored: StoredSession, session: CodexSession): Promise<CodexSession> {
   if (!expired(session) || !session.refreshToken) {
     return session
@@ -86,7 +94,7 @@ async function refresh (stored: StoredSession, session: CodexSession): Promise<C
   return updated
 }
 
-function windowFrom (raw: unknown, id: string, label: string): undefined | UsageWindow {
+function windowFrom (raw: unknown, id: string, label: string, scope?: string): undefined | UsageWindow {
   const value = object(raw)
   const used = number(value?.used_percent)
   if (used === undefined) {
@@ -96,7 +104,7 @@ function windowFrom (raw: unknown, id: string, label: string): undefined | Usage
   const seconds = number(value?.limit_window_seconds)
   return {
     id,
-    label: windowLabel(seconds, label),
+    label: windowLabel(seconds, label, scope),
     remainingPercent: 100 - usedPercent,
     resetsAt: epoch(value?.reset_at),
     usedPercent,
@@ -104,12 +112,13 @@ function windowFrom (raw: unknown, id: string, label: string): undefined | Usage
   }
 }
 
-function windowLabel (seconds: number | undefined, fallback: string): string {
+function windowLabel (seconds: number | undefined, fallback: string, scope?: string): string {
+  let duration: string | undefined
   if (seconds === 18_000) {
-    return '5 hour'
+    duration = '5 hour'
   }
   if (seconds === 604_800) {
-    return 'Weekly'
+    duration = 'Weekly'
   }
-  return fallback
+  return duration ? [duration, scope].filter(Boolean).join(' · ') : fallback
 }

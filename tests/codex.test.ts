@@ -2,6 +2,12 @@ import { describe, expect, it, vi } from 'vitest'
 
 import { fetchCodex } from '../src/lib/providers/codex'
 
+const weeklyWindow = (usedPercent: number) => ({
+  limit_window_seconds: 604_800,
+  reset_at: 1_784_488_959,
+  used_percent: usedPercent,
+})
+
 describe('Codex usage', () => {
   it('labels windows from their actual duration', async () => {
     const usageResponse = Response.json({
@@ -35,6 +41,47 @@ describe('Codex usage', () => {
       label: 'Weekly',
       windowMinutes: 10_080,
     }))
+    vi.unstubAllGlobals()
+  })
+
+  it('distinguishes the main weekly limit from named additional limits', async () => {
+    const usageResponse = Response.json({
+      additional_rate_limits: [
+        {
+          limit_name: 'GPT-5.3-Codex-Spark',
+          metered_feature: 'codex_bengalfox',
+          rate_limit: { primary_window: weeklyWindow(10) },
+        },
+        {
+          limit_name: 'Code review',
+          metered_feature: 'codex_code_review',
+          rate_limit: { primary_window: weeklyWindow(20) },
+        },
+      ],
+      plan_type: 'pro',
+      rate_limit: { primary_window: weeklyWindow(30) },
+    })
+    const resetResponse = Response.json({ available_count: 0 })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(usageResponse)
+      .mockResolvedValueOnce(resetResponse))
+
+    const snapshot = await fetchCodex({
+      id: 'codex:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'codex',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows.map(({ id, label }) => ({ id, label }))).toEqual([
+      { id: 'primary', label: 'Weekly · All other models' },
+      { id: 'extra-0', label: 'Weekly · Spark' },
+      { id: 'extra-1', label: 'Weekly · Code review' },
+    ])
     vi.unstubAllGlobals()
   })
 })
