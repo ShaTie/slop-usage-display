@@ -1,0 +1,44 @@
+import type { UsageSnapshot } from './types'
+
+export function renderMetrics (snapshot: UsageSnapshot): string {
+  const lines = [
+    '# HELP ai_usage_account_up Whether the latest account refresh succeeded.',
+    '# TYPE ai_usage_account_up gauge',
+  ]
+  for (const account of snapshot.accounts) {
+    const base = { account: account.label, email: account.email, plan: account.plan, provider: account.provider }
+    lines.push(
+      `ai_usage_account_up${labels(base)} ${account.status === 'ok' ? 1 : 0}`,
+      `ai_usage_account_stale${labels(base)} ${account.status === 'stale' ? 1 : 0}`,
+      `ai_usage_last_refresh_timestamp_seconds${labels(base)} ${timestamp(account.lastRefreshAt)}`,
+      `ai_usage_last_attempt_timestamp_seconds${labels(base)} ${timestamp(account.lastAttemptAt)}`
+    )
+    if (account.balance !== undefined) {
+      lines.push(`ai_usage_balance${labels({ ...base, unit: account.balanceUnit })} ${account.balance}`)
+    }
+    if (account.resetCredits !== undefined) {
+      lines.push(`ai_usage_codex_reset_credits${labels(base)} ${account.resetCredits}`)
+    }
+    for (const window of account.windows) {
+      const windowLabels = { ...base, window: window.id, window_name: window.label }
+      lines.push(
+        `ai_usage_window_used_percent${labels(windowLabels)} ${window.usedPercent}`,
+        `ai_usage_window_remaining_percent${labels(windowLabels)} ${window.remainingPercent}`,
+        `ai_usage_window_reset_timestamp_seconds${labels(windowLabels)} ${timestamp(window.resetsAt)}`
+      )
+      if (window.used !== undefined) {
+        lines.push(`ai_usage_window_used${labels({ ...windowLabels, unit: window.unit })} ${window.used}`)
+      }
+      if (window.limit !== undefined) {
+        lines.push(`ai_usage_window_limit${labels({ ...windowLabels, unit: window.unit })} ${window.limit}`)
+      }
+    }
+  }
+  return `${lines.join('\n')}\n`
+}
+function escape (value: string): string { return value.replaceAll('\\', '\\\\').replaceAll('\n', String.raw`\n`).replaceAll('"', String.raw`\"`) }
+function labels (values: Record<string, string | undefined>): string {
+  return `{${Object.entries(values).filter((entry): entry is [string, string] => entry[1] !== undefined).map(([key, value]) => `${key}="${escape(value)}"`).join(',')}}`
+}
+
+function timestamp (value?: string): number { return value ? Date.parse(value) / 1000 : 0 }
