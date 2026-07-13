@@ -41,6 +41,7 @@ describe('Codex usage', () => {
       label: 'Weekly',
       windowMinutes: 10_080,
     }))
+    expect(snapshot.plan).toBe('plus')
     vi.unstubAllGlobals()
   })
 
@@ -82,6 +83,30 @@ describe('Codex usage', () => {
       { id: 'extra-0', label: 'Weekly · Spark' },
       { id: 'extra-1', label: 'Weekly · Code review' },
     ])
+    expect(snapshot.plan).toBe('pro · 20x')
+    vi.unstubAllGlobals()
+  })
+
+  it('labels the lower Pro tier with its usage multiplier', async () => {
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(Response.json({
+        plan_type: 'prolite',
+        rate_limit: { primary_window: weeklyWindow(12) },
+      }))
+      .mockResolvedValueOnce(Response.json({ available_count: 0 })))
+
+    const snapshot = await fetchCodex({
+      id: 'codex:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'codex',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.plan).toBe('pro · 5x')
     vi.unstubAllGlobals()
   })
 })

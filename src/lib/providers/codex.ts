@@ -56,7 +56,7 @@ export async function fetchCodex (stored: StoredSession, now: string): Promise<A
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
-    plan: string(usage.plan_type),
+    plan: planLabel(string(usage.plan_type)),
     provider: 'codex',
     resetCredits: number(reset?.available_count),
     status: 'ok',
@@ -71,6 +71,16 @@ function expired (session: CodexSession): boolean {
 function isSparkLimit (raw: Record<string, unknown> | undefined): boolean {
   const name = string(raw?.limit_name)?.toLowerCase()
   return name?.includes('spark') === true || string(raw?.metered_feature) === 'codex_bengalfox'
+}
+
+function planLabel (plan: string | undefined): string | undefined {
+  if (plan === 'prolite') {
+    return 'pro · 5x'
+  }
+  if (plan === 'pro') {
+    return 'pro · 20x'
+  }
+  return plan
 }
 
 async function refresh (stored: StoredSession, session: CodexSession): Promise<CodexSession> {
