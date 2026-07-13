@@ -55,7 +55,7 @@ The dashboard and Prometheus exporter must consume the same normalized snapshot.
 
 - Codex window labels must be derived from `limit_window_seconds`; do not assume `primary_window` is always the five-hour window.
 - Show all Codex additional rate limits and available manual reset credits when returned.
-- Claude known windows have friendly labels. Any new top-level object with numeric `utilization` must be shown as `Unknown: 'raw_technical_name'` without humanizing the key.
+- Claude known windows have friendly labels. Any new top-level object or limit with a numeric percentage must be shown as `Unknown: 'raw_technical_name'` without humanizing the key.
 - z.ai supports both global and BigModel CN endpoints and displays every returned quota limit.
 - Treat optional or newly added fields as additive. A malformed optional window must not discard otherwise valid account data.
 

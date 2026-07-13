@@ -1,0 +1,112 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import { fetchZai } from '../src/lib/providers/zai'
+
+describe('z.ai usage', () => {
+  it('normalizes the monthly MCP call pool', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        level: 'max',
+        limits: [{
+          currentValue: 1,
+          nextResetTime: 1_786_000_000_000,
+          number: 1,
+          percentage: 1,
+          remaining: 3999,
+          type: 'TIME_LIMIT',
+          unit: 5,
+          usage: 4000,
+        }],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-13T00:00:00.000Z')
+
+      expect(snapshot.plan).toBe('max')
+      expect(snapshot.windows).toEqual([
+        expect.objectContaining({
+          id: 'time_limit-0',
+          label: 'MCP monthly',
+          limit: 4000,
+          remainingPercent: 99.975,
+          unit: 'calls',
+          used: 1,
+          usedPercent: 0.025,
+        }),
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('uses remaining calls when currentValue is absent', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        limits: [{ percentage: 1, remaining: 3998, type: 'TIME_LIMIT', usage: 4000 }],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-13T00:00:00.000Z')
+
+      expect(snapshot.windows[0]).toEqual(expect.objectContaining({ limit: 4000, used: 2 }))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps optional absolute counters for token windows', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        limits: [{ currentValue: 20, percentage: 20, remaining: 80, type: 'TOKENS_LIMIT', usage: 100 }],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-13T00:00:00.000Z')
+
+      expect(snapshot.windows[0]).toEqual(expect.objectContaining({
+        limit: 100,
+        unit: 'tokens',
+        used: 20,
+        usedPercent: 20,
+      }))
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+})

@@ -6,6 +6,115 @@ import { describe, expect, it, vi } from 'vitest'
 import { fetchClaude } from '../src/lib/providers/claude'
 
 describe('Claude usage', () => {
+  it('parses scoped Fable limits and hydrates the subscription plan', async () => {
+    const root = await mkdtemp(pathUtilities.join(tmpdir(), 'claude-profile-'))
+    const path = pathUtilities.join(root, 'session.json')
+    const fetchMock = vi.fn((input: Request | string | URL, _init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : (input instanceof Request ? input.url : input.href)
+      if (url.endsWith('/api/oauth/usage')) {
+        return Promise.resolve(Response.json({
+          five_hour: { resets_at: '2026-07-13T05:00:00.000Z', utilization: 32 },
+          limits: [
+            { group: 'session', kind: 'session', percent: 32, resets_at: '2026-07-13T05:00:00.000Z' },
+            { group: 'weekly', kind: 'weekly_all', percent: 9, resets_at: '2026-07-20T00:00:00.000Z' },
+            {
+              group: 'weekly',
+              is_active: false,
+              kind: 'weekly_scoped',
+              percent: 0,
+              resets_at: '2026-07-20T00:00:00.000Z',
+              scope: { model: { display_name: 'Fable', id: null }, surface: null },
+            },
+          ],
+          seven_day: { resets_at: '2026-07-20T00:00:00.000Z', utilization: 9 },
+        }))
+      }
+      if (url.endsWith('/api/oauth/profile')) {
+        return Promise.resolve(Response.json({
+          account: { email: 'claude@example.com', has_claude_max: true, has_claude_pro: false },
+          organization: { organization_type: 'claude_max', rate_limit_tier: 'default_claude_max_20x' },
+        }))
+      }
+      throw new Error(`Unexpected URL: ${url}`)
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    try {
+      const snapshot = await fetchClaude({
+        id: 'claude:test',
+        path,
+        session: {
+          accessToken: 'token',
+          label: 'test',
+          provider: 'claude',
+          rateLimitTier: 'default_claude_max_20x',
+          version: 1,
+        },
+      }, '2026-07-13T00:00:00.000Z')
+
+      expect(snapshot.plan).toBe('max · 20x')
+      expect(snapshot.windows).toEqual([
+        expect.objectContaining({ id: 'five_hour', label: '5 hour', usedPercent: 32 }),
+        expect.objectContaining({ id: 'seven_day', label: 'Weekly', usedPercent: 9 }),
+        expect.objectContaining({ id: 'limit-weekly-scoped-fable', label: 'Weekly · Fable', remainingPercent: 100, usedPercent: 0 }),
+      ])
+      expect(JSON.parse(await readFile(path, 'utf8'))).toEqual(expect.objectContaining({
+        rateLimitTier: 'default_claude_max_20x',
+        subscriptionType: 'max',
+      }))
+      const profileCall = fetchMock.mock.calls.find(([input]) => input === 'https://api.anthropic.com/api/oauth/profile')
+      const profileHeaders = new Headers(profileCall?.[1]?.headers)
+      expect(profileHeaders.get('cache-control')).toBe('no-cache')
+    } finally {
+      vi.unstubAllGlobals()
+      await rm(root, { force: true, recursive: true })
+    }
+  })
+
+  it('surfaces unknown top-level and array-based percentage windows', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      five_hour: {
+        percent: 21,
+        resets_at: '2026-07-14T00:00:00.000Z',
+      },
+      future_daily_window: {
+        percent: 42,
+        resets_at: '2026-07-14T00:00:00.000Z',
+      },
+      limits: [{
+        group: 'monthly',
+        kind: 'future_monthly',
+        percent: 17,
+        resets_at: '2026-08-01T00:00:00.000Z',
+      }, {
+        group: 'monthly',
+        kind: 'future_monthly',
+        percent: 18,
+        resets_at: '2026-09-01T00:00:00.000Z',
+      }],
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows).toEqual([
+      expect.objectContaining({ id: 'five_hour', label: '5 hour', usedPercent: 21 }),
+      expect.objectContaining({ id: 'limit-future-monthly', label: "Unknown: 'future_monthly'", usedPercent: 17 }),
+      expect.objectContaining({ id: 'limit-future-monthly-2', label: "Unknown: 'future_monthly'", usedPercent: 18 }),
+      expect.objectContaining({ id: 'future_daily_window', label: "Unknown: 'future_daily_window'", usedPercent: 42 }),
+    ])
+    vi.unstubAllGlobals()
+  })
+
   it('surfaces unknown top-level utilization windows', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
       future_monthly_window: {

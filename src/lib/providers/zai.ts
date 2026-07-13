@@ -20,15 +20,16 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     }
     const usedPercent = clampPercent(number(limit.percentage) ?? 0)
     const type = string(limit.type) ?? `limit-${index}`
+    const normalized = normalizeValues(limit, type, usedPercent)
     windows.push({
       id: `${type.toLowerCase()}-${index}`,
       label: type === 'TIME_LIMIT' ? 'MCP monthly' : (type === 'TOKENS_LIMIT' ? 'Tokens' : type),
-      limit: number(limit.number),
-      remainingPercent: 100 - usedPercent,
+      limit: normalized.limit,
+      remainingPercent: 100 - normalized.usedPercent,
       resetsAt: epoch(limit.nextResetTime, true),
-      unit: 'tokens',
-      used: number(limit.usage) ?? number(limit.currentValue),
-      usedPercent,
+      unit: normalized.unit,
+      used: normalized.used,
+      usedPercent: normalized.usedPercent,
     })
   }
   return {
@@ -37,9 +38,39 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
-    plan: string(data.planName) ?? string(data.plan) ?? string(data.packageName),
+    plan: string(data.planName) ?? string(data.plan) ?? string(data.packageName) ?? string(data.level),
     provider: 'zai',
     status: 'ok',
     windows,
   }
+}
+
+function normalizeValues (limit: Record<string, unknown>, type: string, providerPercent: number): Pick<UsageWindow, 'limit' | 'unit' | 'used' | 'usedPercent'> {
+  if (type === 'TIME_LIMIT') {
+    return quotaValues(limit, providerPercent, 'calls')
+  }
+  if (type === 'TOKENS_LIMIT') {
+    return quotaValues(limit, providerPercent, 'tokens')
+  }
+  return {
+    limit: number(limit.number),
+    unit: 'tokens',
+    used: number(limit.usage) ?? number(limit.currentValue),
+    usedPercent: providerPercent,
+  }
+}
+
+function quotaValues (
+  limit: Record<string, unknown>,
+  providerPercent: number,
+  unit: string
+): Pick<UsageWindow, 'limit' | 'unit' | 'used' | 'usedPercent'> {
+  const maximum = number(limit.usage)
+  const remaining = number(limit.remaining)
+  const current = number(limit.currentValue) ?? (
+    maximum !== undefined && remaining !== undefined ? maximum - remaining : undefined
+  )
+  const used = maximum === undefined || current === undefined ? undefined : Math.max(0, Math.min(maximum, current))
+  const usedPercent = maximum && used !== undefined ? clampPercent(used / maximum * 100) : providerPercent
+  return { limit: maximum, unit, used, usedPercent }
 }
