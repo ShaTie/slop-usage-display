@@ -34,7 +34,7 @@ describe('z.ai usage', () => {
         },
       }, '2026-07-13T00:00:00.000Z')
 
-      expect(snapshot.plan).toBe('max')
+      expect(snapshot.plan).toBe('max · 20x')
       expect(snapshot.windows).toEqual([
         expect.objectContaining({
           id: 'time_limit-0',
@@ -46,6 +46,35 @@ describe('z.ai usage', () => {
           usedPercent: 0.025,
         }),
       ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it.each([
+    ['pro', 'pro · 5x'],
+    ['lite', 'lite'],
+    ['future-tier', 'future-tier'],
+  ])('labels the %s plan without hiding unknown tiers', async (level, expected) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: { level, limits: [] },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-13T00:00:00.000Z')
+
+      expect(snapshot.plan).toBe(expected)
     } finally {
       vi.unstubAllGlobals()
     }

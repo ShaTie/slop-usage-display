@@ -12,6 +12,7 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     throw new Error('Provider returned an unsuccessful quota response')
   }
   const limits = Array.isArray(data.limits) ? data.limits : []
+  const rawPlan = string(data.planName) ?? string(data.plan) ?? string(data.packageName) ?? string(data.level)
   const windows: UsageWindow[] = []
   for (const [index, rawLimit] of limits.entries()) {
     const limit = object(rawLimit)
@@ -38,7 +39,7 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
-    plan: string(data.planName) ?? string(data.plan) ?? string(data.packageName) ?? string(data.level),
+    plan: planLabel(rawPlan),
     provider: 'zai',
     status: 'ok',
     windows,
@@ -57,6 +58,20 @@ function normalizeValues (limit: Record<string, unknown>, type: string, provider
     unit: 'tokens',
     used: number(limit.usage) ?? number(limit.currentValue),
     usedPercent: providerPercent,
+  }
+}
+
+function planLabel (plan: string | undefined): string | undefined {
+  switch (plan?.trim().toLowerCase()) {
+    case 'max': {
+      return 'max · 20x'
+    }
+    case 'pro': {
+      return 'pro · 5x'
+    }
+    default: {
+      return plan
+    }
   }
 }
 
