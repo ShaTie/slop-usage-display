@@ -7,6 +7,7 @@ import { TimeValue } from './time-value'
 const providerNames = { claude: 'Claude', codex: 'Codex', zai: 'z.ai' }
 
 export function AccountCard ({ account, initialNow }: { account: AccountSnapshot, initialNow: string }) {
+  const visibleWindows = account.windows.filter((window) => window.enabled !== false)
   return (
     <article className='border border-[var(--line)] bg-[var(--panel)] rounded-[6px] overflow-hidden'>
       <header className='flex flex-wrap items-start justify-between gap-3 border-b border-[var(--line)] px-4 py-3'>
@@ -30,7 +31,7 @@ export function AccountCard ({ account, initialNow }: { account: AccountSnapshot
       {account.error && <div className='border-b border-[#5b3030] bg-[#251819] px-4 py-2 text-xs text-[#f1a0a0]'>{account.error}</div>}
 
       <div className='grid grid-cols-1 gap-px bg-[var(--line)]'>
-        {account.windows.map((window) => (
+        {visibleWindows.map((window) => (
           <section className='bg-[var(--panel)] p-4' key={window.id}>
             <div className='mb-3 flex items-start justify-between gap-3 text-xs'>
               <span className='font-medium text-[#d9dce1]'>{window.label}</span>
@@ -47,7 +48,7 @@ export function AccountCard ({ account, initialNow }: { account: AccountSnapshot
             </div>
           </section>
         ))}
-        {account.windows.length === 0 && <div className='bg-[var(--panel)] p-4 text-xs text-[var(--muted)]'>No usage windows available</div>}
+        {visibleWindows.length === 0 && <div className='bg-[var(--panel)] p-4 text-xs text-[var(--muted)]'>No usage windows available</div>}
       </div>
 
       <footer className='flex flex-wrap gap-x-6 gap-y-2 px-4 py-3 text-[11px] text-[var(--muted)]'>

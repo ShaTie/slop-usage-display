@@ -168,6 +168,7 @@ describe('Claude usage', () => {
     expect(snapshot.balance).toBe(50)
     expect(snapshot.balanceUnit).toBe('USD')
     expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      enabled: true,
       id: 'spend',
       label: 'Usage credits monthly',
       limit: 100,
@@ -181,12 +182,11 @@ describe('Claude usage', () => {
     vi.unstubAllGlobals()
   })
 
-  it('keeps a disabled usage-credit scale visible', async () => {
+  it('marks disabled usage credits without inventing a scale', async () => {
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
       spend: {
         enabled: false,
         limit: null,
-        percent: 0,
         used: { amount_minor: 0, currency: 'USD', exponent: 2 },
       },
     }, { status: 200 })))
@@ -204,6 +204,7 @@ describe('Claude usage', () => {
     }, '2026-07-13T00:00:00.000Z')
 
     expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      enabled: false,
       id: 'spend',
       label: 'Usage credits monthly · disabled',
       remainingPercent: 100,
@@ -235,6 +236,7 @@ describe('Claude usage', () => {
     }, '2026-07-13T00:00:00.000Z')
 
     expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      enabled: true,
       id: 'spend',
       label: 'Usage credits monthly · unlimited',
       remainingPercent: 100,
@@ -273,6 +275,7 @@ describe('Claude usage', () => {
 
     expect(snapshot.balance).toBeUndefined()
     expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      enabled: true,
       id: 'extra_usage',
       label: 'Usage credits monthly',
       limit: 600,
@@ -280,6 +283,39 @@ describe('Claude usage', () => {
       unitKind: 'currency',
       used: 578.45,
       usedPercent: 96.4,
+    }))
+    vi.unstubAllGlobals()
+  })
+
+  it('marks disabled legacy usage credits even without utilization', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      extra_usage: {
+        currency: 'USD',
+        is_enabled: false,
+        monthly_limit: null,
+        used_credits: 0,
+        utilization: null,
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      enabled: false,
+      id: 'extra_usage',
+      label: 'Usage credits monthly · disabled',
+      remainingPercent: 100,
+      usedPercent: 0,
     }))
     vi.unstubAllGlobals()
   })

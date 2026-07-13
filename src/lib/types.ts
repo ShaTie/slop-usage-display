@@ -59,6 +59,7 @@ export interface UsageSnapshot {
 }
 
 export interface UsageWindow {
+  enabled?: boolean | undefined
   id: string
   label: string
   limit?: number | undefined

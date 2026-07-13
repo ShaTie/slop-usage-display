@@ -78,4 +78,29 @@ describe('AccountCard', () => {
     expect(html).toContain('$12.34 spent')
     expect(html).toContain('unlimited')
   })
+
+  it('hides explicitly disabled usage windows', () => {
+    const html = renderToStaticMarkup(
+      <AccountCard
+        account={{
+          id: 'claude:test',
+          label: 'test',
+          lastAttemptAt: '2026-07-13T00:00:00.000Z',
+          provider: 'claude',
+          status: 'ok',
+          windows: [{
+            enabled: false,
+            id: 'spend',
+            label: 'Usage credits monthly · disabled',
+            remainingPercent: 100,
+            usedPercent: 0,
+          }],
+        }}
+        initialNow='2026-07-13T00:00:00.000Z'
+      />
+    )
+
+    expect(html).not.toContain('Usage credits monthly · disabled')
+    expect(html).toContain('No usage windows available')
+  })
 })

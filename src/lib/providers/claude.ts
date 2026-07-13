@@ -152,12 +152,13 @@ function legacyUsageCreditsWindow (extra: Record<string, unknown> | undefined): 
   const normalizedLimit = limit === undefined ? undefined : limit / divisor
   const unlimited = extra.is_enabled === true && extra.monthly_limit === null
   const rawPercent = number(extra.utilization) ?? percentage(normalizedUsed, normalizedLimit) ??
-    (unlimited ? 0 : undefined)
+    (unlimited || extra.is_enabled === false ? 0 : undefined)
   if (rawPercent === undefined) {
     return undefined
   }
   const usedPercent = clampPercent(rawPercent)
   return {
+    enabled: extra.is_enabled === true ? true : (extra.is_enabled === false ? false : undefined),
     id: 'extra_usage',
     label: usageCreditsLabel(extra.is_enabled, unlimited),
     limit: normalizedLimit,
@@ -279,13 +280,15 @@ function usageCreditsWindow (spend: Record<string, unknown> | undefined): undefi
   const used = money(spend.used)
   const limit = money(spend.limit)
   const unlimited = spend.enabled === true && spend.limit === null
-  const rawPercent = number(spend.percent) ?? percentage(used?.amount, limit?.amount) ?? (unlimited ? 0 : undefined)
+  const rawPercent = number(spend.percent) ?? percentage(used?.amount, limit?.amount) ??
+    (unlimited || spend.enabled === false ? 0 : undefined)
   if (rawPercent === undefined) {
     return undefined
   }
   const usedPercent = clampPercent(rawPercent)
   const currency = used?.currency ?? limit?.currency
   return {
+    enabled: spend.enabled === true ? true : (spend.enabled === false ? false : undefined),
     id: 'spend',
     label: usageCreditsLabel(spend.enabled, unlimited),
     limit: limit?.amount,
