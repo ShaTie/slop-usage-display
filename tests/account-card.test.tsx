@@ -1,0 +1,34 @@
+import { renderToStaticMarkup } from 'react-dom/server'
+import { describe, expect, it } from 'vitest'
+
+import { AccountCard } from '../src/components/account-card'
+
+describe('AccountCard', () => {
+  it('renders visible warning ticks at 25 and 50 percent remaining', () => {
+    const html = renderToStaticMarkup(
+      <AccountCard
+        account={{
+          id: 'claude:test',
+          label: 'test',
+          lastAttemptAt: '2026-07-13T00:00:00.000Z',
+          lastRefreshAt: '2026-07-13T00:00:00.000Z',
+          provider: 'claude',
+          status: 'ok',
+          windows: [{
+            id: 'five_hour',
+            label: '5 hour',
+            remainingPercent: 40,
+            usedPercent: 60,
+          }],
+        }}
+        initialNow='2026-07-13T00:00:00.000Z'
+      />
+    )
+
+    expect(html).toContain('left-[25%]')
+    expect(html).toContain('left-[50%]')
+    expect(html).toContain('w-0.5')
+    expect(html).not.toContain('left-[10%]')
+    expect(html).not.toContain('left-[30%]')
+  })
+})

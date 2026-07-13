@@ -80,6 +80,6 @@ SESSION_STORAGE_PATH/zai/*.json
 - Keep the dashboard compact, monospace, dark, and scan-oriented.
 - Each usage window occupies its own full-width row.
 - Progress fill represents remaining capacity, not used capacity.
-- Progress bars use provider colors and fixed warning ticks at 10% and 30% remaining.
+- Progress bars use provider colors and fixed warning ticks at 25% and 50% remaining.
 - Relative times include exact day, hour, minute, and second components without rounding.
 - Account headers keep icon, account name, provider badge, plan badge, email, and status vertically centered without layout shifts.

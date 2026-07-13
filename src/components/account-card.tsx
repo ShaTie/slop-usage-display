@@ -38,8 +38,8 @@ export function AccountCard ({ account, initialNow }: { account: AccountSnapshot
             </div>
             <div aria-label={`${window.label} remaining`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={window.remainingPercent} className='relative h-2 overflow-hidden rounded-[2px] bg-[#292c31]' role='progressbar'>
               <div className={`h-full ${providerColor[account.provider]}`} style={{ width: `${window.remainingPercent}%` }} />
-              <span aria-hidden='true' className='absolute inset-y-0 left-[10%] z-10 w-px bg-[var(--red)]' />
-              <span aria-hidden='true' className='absolute inset-y-0 left-[30%] z-10 w-px bg-[var(--yellow)]' />
+              <span aria-hidden='true' className='absolute inset-y-0 left-[25%] z-10 w-0.5 -translate-x-1/2 bg-[var(--red)]' />
+              <span aria-hidden='true' className='absolute inset-y-0 left-[50%] z-10 w-0.5 -translate-x-1/2 bg-[var(--yellow)]' />
             </div>
             <div className='mt-3 flex justify-between gap-3 text-[11px] text-[var(--muted)]'>
               <span>{window.used !== undefined && window.limit !== undefined ? `${window.used.toLocaleString()} / ${window.limit.toLocaleString()}` : `${window.usedPercent.toFixed(0)}% used`}</span>
