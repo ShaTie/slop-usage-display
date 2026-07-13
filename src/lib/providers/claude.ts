@@ -75,17 +75,24 @@ async function refresh (stored: StoredSession, session: ClaudeSession): Promise<
   if (!expired(session) || !session.refreshToken) {
     return session
   }
-  const parameters = new URLSearchParams({ client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: session.refreshToken })
+  const parameters: Record<string, string> = { client_id: CLIENT_ID, grant_type: 'refresh_token', refresh_token: session.refreshToken }
+  if (session.scopes?.length) {
+    parameters.scope = session.scopes.join(' ')
+  }
   const body = await requestJson('https://platform.claude.com/v1/oauth/token', {
-    body: parameters, headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' }, method: 'POST',
+    body: JSON.stringify(parameters),
+    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    method: 'POST',
   })
   const result = object(body) ?? {}
   const expiresIn = number(result.expires_in)
+  const scopes = string(result.scope)?.split(' ').filter(Boolean) ?? session.scopes
   const updated: ClaudeSession = {
     ...session,
     accessToken: string(result.access_token) ?? session.accessToken,
     expiresAt: expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : session.expiresAt,
     refreshToken: string(result.refresh_token) ?? session.refreshToken,
+    scopes,
   }
   await writeSession(stored.path, updated)
   return updated
