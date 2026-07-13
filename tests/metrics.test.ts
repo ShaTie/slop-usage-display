@@ -15,7 +15,7 @@ describe('Prometheus rendering', () => {
         provider: 'codex',
         resetCredits: 2,
         status: 'ok',
-        windows: [{ id: 'primary', label: '5 hour', remainingPercent: 75, resetsAt: '2026-01-01T01:00:00.000Z', usedPercent: 25 }],
+        windows: [{ id: 'primary', label: '5 hour', limit: 100, remainingPercent: 75, resetsAt: '2026-01-01T01:00:00.000Z', unit: 'USD', used: 25, usedPercent: 25 }],
       }],
       generatedAt: '2026-01-01T00:00:00.000Z',
       refreshing: false,
@@ -24,6 +24,8 @@ describe('Prometheus rendering', () => {
     })
     expect(output).toContain(String.raw`account="A \"label\""`)
     expect(output).toContain('ai_usage_window_remaining_percent')
+    expect(output).toMatch(/ai_usage_window_used\{[^\n]*unit="USD"[^\n]*\} 25/)
+    expect(output).toMatch(/ai_usage_window_limit\{[^\n]*unit="USD"[^\n]*\} 100/)
     expect(output).toContain('ai_usage_codex_reset_credits')
     expect(output).not.toContain('accessToken')
   })

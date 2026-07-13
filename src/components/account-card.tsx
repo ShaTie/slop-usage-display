@@ -1,6 +1,6 @@
 import Image from 'next/image'
 
-import type { AccountSnapshot } from '../lib/types'
+import type { AccountSnapshot, UsageWindow } from '../lib/types'
 
 import { TimeValue } from './time-value'
 
@@ -34,7 +34,7 @@ export function AccountCard ({ account, initialNow }: { account: AccountSnapshot
           <section className='bg-[var(--panel)] p-4' key={window.id}>
             <div className='mb-3 flex items-start justify-between gap-3 text-xs'>
               <span className='font-medium text-[#d9dce1]'>{window.label}</span>
-              <span className='whitespace-nowrap text-[var(--muted)]'>{window.remainingPercent.toFixed(0)}% left</span>
+              <span className='whitespace-nowrap text-[var(--muted)]'>{window.unlimited ? 'unlimited' : `${window.remainingPercent.toFixed(0)}% left`}</span>
             </div>
             <div aria-label={`${window.label} remaining`} aria-valuemax={100} aria-valuemin={0} aria-valuenow={window.remainingPercent} className='relative h-2 overflow-hidden rounded-[2px] bg-[#292c31]' role='progressbar'>
               <div className={`h-full ${providerColor[account.provider]}`} style={{ width: `${window.remainingPercent}%` }} />
@@ -42,7 +42,7 @@ export function AccountCard ({ account, initialNow }: { account: AccountSnapshot
               <span aria-hidden='true' className='absolute inset-y-0 left-[50%] z-10 w-0.5 -translate-x-1/2 bg-[var(--yellow)]' />
             </div>
             <div className='mt-3 flex justify-between gap-3 text-[11px] text-[var(--muted)]'>
-              <span>{window.used !== undefined && window.limit !== undefined ? `${window.used.toLocaleString()} / ${window.limit.toLocaleString()}` : `${window.usedPercent.toFixed(0)}% used`}</span>
+              <span>{formatUsage(window)}</span>
               <span className='text-right'>reset <TimeValue initialNow={initialNow} value={window.resetsAt} /></span>
             </div>
           </section>
@@ -65,3 +65,28 @@ const providerColor = {
   codex: 'bg-[#10a37f]',
   zai: 'bg-[#6d7cff]',
 } as const
+
+function formatUsage (window: UsageWindow): string {
+  if (window.used !== undefined && window.limit !== undefined) {
+    if (window.unitKind !== 'currency') {
+      const suffix = window.unit ? ` ${window.unit}` : ''
+      return `${window.used.toLocaleString()} / ${window.limit.toLocaleString()}${suffix}`
+    }
+    return `${formatValue(window.used, window)} / ${formatValue(window.limit, window)}`
+  }
+  if (window.unlimited && window.used !== undefined) {
+    return `${formatValue(window.used, window)} spent`
+  }
+  return `${window.usedPercent.toFixed(0)}% used`
+}
+
+function formatValue (value: number, window: UsageWindow): string {
+  if (window.unitKind === 'currency' && window.unit) {
+    try {
+      const formatter = new Intl.NumberFormat('en-US', { currency: window.unit, style: 'currency' })
+      return formatter.format(value)
+    } catch {}
+  }
+  const suffix = window.unit ? ` ${window.unit}` : ''
+  return `${value.toLocaleString()}${suffix}`
+}

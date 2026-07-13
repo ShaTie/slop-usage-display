@@ -142,6 +142,183 @@ describe('Claude usage', () => {
     vi.unstubAllGlobals()
   })
 
+  it('normalizes monthly usage-credit spend from money values', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      spend: {
+        balance: { amount_minor: 5000, currency: 'USD', exponent: 2 },
+        enabled: true,
+        limit: { amount_minor: 10_000, currency: 'USD', exponent: 2 },
+        percent: 12.34,
+        used: { amount_minor: 1234, currency: 'USD', exponent: 2 },
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.balance).toBe(50)
+    expect(snapshot.balanceUnit).toBe('USD')
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      id: 'spend',
+      label: 'Usage credits monthly',
+      limit: 100,
+      remainingPercent: 87.66,
+      unit: 'USD',
+      unitKind: 'currency',
+      used: 12.34,
+      usedPercent: 12.34,
+    }))
+    expect(snapshot.windows.some(({ label }) => label === "Unknown: 'spend'")).toBe(false)
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps a disabled usage-credit scale visible', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      spend: {
+        enabled: false,
+        limit: null,
+        percent: 0,
+        used: { amount_minor: 0, currency: 'USD', exponent: 2 },
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      id: 'spend',
+      label: 'Usage credits monthly · disabled',
+      remainingPercent: 100,
+      usedPercent: 0,
+    }))
+    vi.unstubAllGlobals()
+  })
+
+  it('marks current unlimited usage credits without inventing a remaining cap', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      spend: {
+        enabled: true,
+        limit: null,
+        percent: null,
+        used: { amount_minor: 1234, currency: 'USD', exponent: 2 },
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      id: 'spend',
+      label: 'Usage credits monthly · unlimited',
+      remainingPercent: 100,
+      unit: 'USD',
+      unitKind: 'currency',
+      unlimited: true,
+      used: 12.34,
+      usedPercent: 0,
+    }))
+    vi.unstubAllGlobals()
+  })
+
+  it('normalizes the legacy extra-usage schema without treating spend as balance', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      extra_usage: {
+        currency: 'USD',
+        decimal_places: 2,
+        is_enabled: true,
+        monthly_limit: 60_000,
+        used_credits: 57_845,
+        utilization: 96.4,
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.balance).toBeUndefined()
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      id: 'extra_usage',
+      label: 'Usage credits monthly',
+      limit: 600,
+      unit: 'USD',
+      unitKind: 'currency',
+      used: 578.45,
+      usedPercent: 96.4,
+    }))
+    vi.unstubAllGlobals()
+  })
+
+  it('uses the currency exponent for legacy unlimited usage credits', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      extra_usage: {
+        currency: 'JPY',
+        decimal_places: null,
+        is_enabled: true,
+        monthly_limit: null,
+        used_credits: 1234,
+        utilization: null,
+      },
+    }, { status: 200 })))
+
+    const snapshot = await fetchClaude({
+      id: 'claude:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'claude',
+        subscriptionType: 'pro',
+        version: 1,
+      },
+    }, '2026-07-13T00:00:00.000Z')
+
+    expect(snapshot.windows).toContainEqual(expect.objectContaining({
+      id: 'extra_usage',
+      label: 'Usage credits monthly · unlimited',
+      unit: 'JPY',
+      unitKind: 'currency',
+      unlimited: true,
+      used: 1234,
+    }))
+    vi.unstubAllGlobals()
+  })
+
   it('refreshes OAuth tokens with the current JSON request format', async () => {
     const root = await mkdtemp(pathUtilities.join(tmpdir(), 'claude-refresh-'))
     const path = pathUtilities.join(root, 'session.json')

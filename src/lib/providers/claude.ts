@@ -29,6 +29,11 @@ export async function fetchClaude (stored: StoredSession, now: string): Promise<
   const windows = definitions
     .map(([key, label]) => percentageWindow(usage[key], key, label))
     .filter((window): window is UsageWindow => window !== undefined)
+  const spend = object(usage.spend)
+  const currentSpendWindow = usageCreditsWindow(spend)
+  if (currentSpendWindow) {
+    windows.push(currentSpendWindow)
+  }
   const knownKeys = new Set(definitions.map(([key]) => key))
   const limits = Array.isArray(usage.limits) ? usage.limits : []
   for (const [index, rawLimit] of limits.entries()) {
@@ -52,7 +57,7 @@ export async function fetchClaude (stored: StoredSession, now: string): Promise<
     }
   }
   for (const [key, value] of Object.entries(usage)) {
-    if (knownKeys.has(key) || key === 'limits' || key === 'extra_usage') {
+    if (knownKeys.has(key) || key === 'limits' || key === 'extra_usage' || key === 'spend') {
       continue
     }
     const item = percentageWindow(value, key, `Unknown: '${key}'`)
@@ -61,9 +66,16 @@ export async function fetchClaude (stored: StoredSession, now: string): Promise<
     }
   }
   const extra = object(usage.extra_usage)
+  if (!currentSpendWindow) {
+    const legacySpendWindow = legacyUsageCreditsWindow(extra)
+    if (legacySpendWindow) {
+      windows.push(legacySpendWindow)
+    }
+  }
+  const balance = money(spend?.balance)
   return {
-    balance: number(extra?.used_credits),
-    balanceUnit: extra ? 'extra usage' : undefined,
+    balance: balance?.amount,
+    balanceUnit: balance?.currency,
     email: session.email,
     id: stored.id,
     label: session.label,
@@ -73,6 +85,17 @@ export async function fetchClaude (stored: StoredSession, now: string): Promise<
     provider: 'claude',
     status: 'ok',
     windows,
+  }
+}
+
+function currencyExponent (currency: string | undefined): number | undefined {
+  if (!currency) {
+    return undefined
+  }
+  try {
+    return validExponent(new Intl.NumberFormat('en-US', { currency, style: 'currency' }).resolvedOptions().maximumFractionDigits)
+  } catch {
+    return undefined
   }
 }
 
@@ -116,6 +139,37 @@ async function hydrateProfile (stored: StoredSession, session: ClaudeSession): P
   return updated
 }
 
+function legacyUsageCreditsWindow (extra: Record<string, unknown> | undefined): undefined | UsageWindow {
+  if (!extra) {
+    return undefined
+  }
+  const currency = string(extra.currency)?.toUpperCase()
+  const exponent = validExponent(number(extra.decimal_places)) ?? currencyExponent(currency) ?? 2
+  const divisor = 10 ** exponent
+  const used = number(extra.used_credits)
+  const limit = number(extra.monthly_limit)
+  const normalizedUsed = used === undefined ? undefined : used / divisor
+  const normalizedLimit = limit === undefined ? undefined : limit / divisor
+  const unlimited = extra.is_enabled === true && extra.monthly_limit === null
+  const rawPercent = number(extra.utilization) ?? percentage(normalizedUsed, normalizedLimit) ??
+    (unlimited ? 0 : undefined)
+  if (rawPercent === undefined) {
+    return undefined
+  }
+  const usedPercent = clampPercent(rawPercent)
+  return {
+    id: 'extra_usage',
+    label: usageCreditsLabel(extra.is_enabled, unlimited),
+    limit: normalizedLimit,
+    remainingPercent: 100 - usedPercent,
+    unit: currency,
+    unitKind: currency ? 'currency' : undefined,
+    unlimited,
+    used: normalizedUsed,
+    usedPercent,
+  }
+}
+
 function limitId (
   model: Record<string, unknown> | undefined,
   modelName: string | undefined,
@@ -135,6 +189,24 @@ function limitKindLabel (kind: string | undefined): string | undefined {
     return 'Weekly'
   }
   return undefined
+}
+
+function money (raw: unknown): undefined | { amount: number, currency?: string } {
+  const value = object(raw)
+  const amount = number(value?.amount_minor)
+  const exponent = validExponent(number(value?.exponent))
+  if (amount === undefined || exponent === undefined) {
+    return undefined
+  }
+  const currency = string(value?.currency)?.toUpperCase()
+  return {
+    amount: amount / 10 ** exponent,
+    ...(currency ? { currency } : {}),
+  }
+}
+
+function percentage (used: number | undefined, limit: number | undefined): number | undefined {
+  return used !== undefined && limit !== undefined && limit > 0 ? used / limit * 100 : undefined
 }
 
 function percentageWindow (raw: unknown, id: string, label: string): undefined | UsageWindow {
@@ -191,6 +263,43 @@ function uniqueLimitId (windows: UsageWindow[], base: string): string {
     suffix += 1
   }
   return candidate
+}
+
+function usageCreditsLabel (enabled: unknown, unlimited: boolean): string {
+  if (enabled === false) {
+    return 'Usage credits monthly · disabled'
+  }
+  return unlimited ? 'Usage credits monthly · unlimited' : 'Usage credits monthly'
+}
+
+function usageCreditsWindow (spend: Record<string, unknown> | undefined): undefined | UsageWindow {
+  if (!spend) {
+    return undefined
+  }
+  const used = money(spend.used)
+  const limit = money(spend.limit)
+  const unlimited = spend.enabled === true && spend.limit === null
+  const rawPercent = number(spend.percent) ?? percentage(used?.amount, limit?.amount) ?? (unlimited ? 0 : undefined)
+  if (rawPercent === undefined) {
+    return undefined
+  }
+  const usedPercent = clampPercent(rawPercent)
+  const currency = used?.currency ?? limit?.currency
+  return {
+    id: 'spend',
+    label: usageCreditsLabel(spend.enabled, unlimited),
+    limit: limit?.amount,
+    remainingPercent: 100 - usedPercent,
+    unit: currency,
+    unitKind: currency ? 'currency' : undefined,
+    unlimited,
+    used: used?.amount,
+    usedPercent,
+  }
+}
+
+function validExponent (value: number | undefined): number | undefined {
+  return value !== undefined && Number.isInteger(value) && value >= 0 && value <= 10 ? value : undefined
 }
 
 const SUBSCRIPTION_TYPES: Record<string, string> = {
