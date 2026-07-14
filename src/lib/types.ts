@@ -59,12 +59,15 @@ export interface UsageSnapshot {
 }
 
 export interface UsageWindow {
+  enabled?: boolean | undefined
   id: string
   label: string
   limit?: number | undefined
   remainingPercent: number
   resetsAt?: string | undefined
   unit?: string | undefined
+  unitKind?: 'currency' | undefined
+  unlimited?: boolean | undefined
   used?: number | undefined
   usedPercent: number
   windowMinutes?: number | undefined

@@ -5,57 +5,25 @@ import { stderr, stdin } from 'node:process'
 import { createInterface } from 'node:readline/promises'
 
 import type { ClaudeSession, CodexSession, Session, ZaiSession } from '../src/lib/types'
+import type { OAuthProvider } from './oauth'
 
-type OAuthProvider = 'claude' | 'codex'
-
-const oauth = {
-  claude: {
-    authorize: 'https://claude.ai/oauth/authorize',
-    clientId: '9d1c250a-e61b-44d9-88ed-5944d1962f5e',
-    extra: {},
-    scope: 'org:create_api_key user:profile user:inference',
-    token: 'https://platform.claude.com/v1/oauth/token',
-  },
-  codex: {
-    authorize: 'https://auth.openai.com/oauth/authorize',
-    clientId: 'app_EMoamEEZ73f0CkXaXp7hrann',
-    extra: {
-      codex_cli_simplified_flow: 'true',
-      id_token_add_organizations: 'true',
-      originator: 'codex_cli_rs',
-    },
-    scope: 'openid profile email offline_access api.connectors.read api.connectors.invoke',
-    token: 'https://auth.openai.com/oauth/token',
-  },
-} as const
+import { buildAuthorizationUrl, callbackPath, callbackRedirectUri, oauthScope, tokenExchangeRequest } from './oauth'
 
 function base64Url (buffer: Buffer): string { return buffer.toString('base64url') }
 async function browserAuth (provider: OAuthProvider, label: string): Promise<Session> {
-  const config = oauth[provider]
   const verifier = base64Url(randomBytes(48))
   const state = base64Url(randomBytes(24))
   const challenge = base64Url(createHash('sha256').update(verifier).digest())
   const listener = await callback(provider)
-  const url = new URL(config.authorize)
-  const parameters: Record<string, string> = {
-    client_id: config.clientId,
-    code_challenge: challenge,
-    code_challenge_method: 'S256',
-    redirect_uri: listener.redirectUri,
-    response_type: 'code',
-    scope: config.scope,
-    state,
-    ...config.extra,
-  }
-  for (const [key, value] of Object.entries(parameters)) url.searchParams.set(key, value)
-  stderr.write(`Opening ${provider} authorization in your browser...\n${url.toString()}\n`)
-  openBrowser(url.toString())
+  const url = buildAuthorizationUrl(provider, listener.redirectUri, challenge, state)
+  stderr.write(`Opening ${provider} authorization in your browser...\n${url}\n`)
+  openBrowser(url)
   const returned = await listener.result
   if (returned.state !== state) {
     throw new Error('OAuth state mismatch')
   }
-  const body = new URLSearchParams({ client_id: config.clientId, code: returned.code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: listener.redirectUri })
-  const response = await fetch(config.token, { body, headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded' }, method: 'POST' })
+  const request = tokenExchangeRequest(provider, listener.redirectUri, returned.code, verifier, state)
+  const response = await fetch(request.url, request.init)
   if (!response.ok) {
     throw new Error(`Token exchange failed with HTTP ${response.status}`)
   }
@@ -73,13 +41,15 @@ async function browserAuth (provider: OAuthProvider, label: string): Promise<Ses
     const auth = claims['https://api.openai.com/auth'] as Record<string, unknown> | undefined
     return { ...common, accountId: typeof auth?.chatgpt_account_id === 'string' ? auth.chatgpt_account_id : undefined, provider } satisfies CodexSession
   }
-  return { ...common, provider, scopes: config.scope.split(' ') } satisfies ClaudeSession
+  const grantedScope = typeof tokens.scope === 'string' ? tokens.scope : oauthScope(provider)
+  const scopes = grantedScope.split(' ').filter(Boolean)
+  return { ...common, provider, scopes } satisfies ClaudeSession
 }
 
 async function callback (
   provider: OAuthProvider
 ): Promise<{ redirectUri: string, result: Promise<{ code: string, state: string }> }> {
-  const callbackPath = provider === 'codex' ? '/auth/callback' : '/callback'
+  const path = callbackPath(provider)
   const requestedPorts = provider === 'codex' ? [1455, 1457] : [0]
   let resolveResult!: (value: { code: string, state: string }) => void
   let rejectResult!: (error: Error) => void
@@ -89,7 +59,7 @@ async function callback (
   })
   const server = createServer((request, response) => {
     const url = new URL(request.url ?? '/', 'http://127.0.0.1')
-    if (url.pathname !== callbackPath) {
+    if (url.pathname !== path) {
       response.writeHead(404).end()
       return
     }
@@ -122,8 +92,7 @@ async function callback (
   if (!address || typeof address === 'string') {
     throw new Error('Could not start OAuth callback server')
   }
-  const redirectHost = provider === 'codex' ? 'localhost' : '127.0.0.1'
-  return { redirectUri: `http://${redirectHost}:${address.port}${callbackPath}`, result }
+  return { redirectUri: callbackRedirectUri(provider, address.port), result }
 }
 
 function decodeClaims (token?: string): Record<string, unknown> {

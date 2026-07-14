@@ -4,6 +4,8 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
   const lines = [
     '# HELP ai_usage_account_up Whether the latest account refresh succeeded.',
     '# TYPE ai_usage_account_up gauge',
+    '# HELP ai_usage_window_enabled Whether the provider reports that an optional usage window is enabled.',
+    '# TYPE ai_usage_window_enabled gauge',
   ]
   for (const account of snapshot.accounts) {
     const base = { account: account.label, email: account.email, plan: account.plan, provider: account.provider }
@@ -21,6 +23,12 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
     }
     for (const window of account.windows) {
       const windowLabels = { ...base, window: window.id, window_name: window.label }
+      if (window.enabled !== undefined) {
+        lines.push(`ai_usage_window_enabled${labels({ ...base, window: window.id })} ${window.enabled ? 1 : 0}`)
+      }
+      if (window.enabled === false) {
+        continue
+      }
       lines.push(
         `ai_usage_window_used_percent${labels(windowLabels)} ${window.usedPercent}`,
         `ai_usage_window_remaining_percent${labels(windowLabels)} ${window.remainingPercent}`,

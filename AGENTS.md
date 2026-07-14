@@ -55,7 +55,7 @@ The dashboard and Prometheus exporter must consume the same normalized snapshot.
 
 - Codex window labels must be derived from `limit_window_seconds`; do not assume `primary_window` is always the five-hour window.
 - Show all Codex additional rate limits and available manual reset credits when returned.
-- Claude known windows have friendly labels. Any new top-level object with numeric `utilization` must be shown as `Unknown: 'raw_technical_name'` without humanizing the key.
+- Claude known windows have friendly labels. Any new top-level object or limit with a numeric percentage must be shown as `Unknown: 'raw_technical_name'` without humanizing the key.
 - z.ai supports both global and BigModel CN endpoints and displays every returned quota limit.
 - Treat optional or newly added fields as additive. A malformed optional window must not discard otherwise valid account data.
 
@@ -80,6 +80,6 @@ SESSION_STORAGE_PATH/zai/*.json
 - Keep the dashboard compact, monospace, dark, and scan-oriented.
 - Each usage window occupies its own full-width row.
 - Progress fill represents remaining capacity, not used capacity.
-- Progress bars use provider colors and fixed warning ticks at 10% and 30% remaining.
+- Progress bars use provider colors and fixed warning ticks at 25% and 50% remaining.
 - Relative times include exact day, hour, minute, and second components without rounding.
 - Account headers keep icon, account name, provider badge, plan badge, email, and status vertically centered without layout shifts.
