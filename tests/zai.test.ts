@@ -138,4 +138,86 @@ describe('z.ai usage', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('labels the 5-hour and weekly token windows from their durations', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        limits: [
+          { nextResetTime: 1_785_637_808_992, number: '1', percentage: 12, type: 'TOKENS_LIMIT', unit: '6' },
+          { number: '5', percentage: 0, type: 'TOKENS_LIMIT', unit: '3' },
+        ],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-28T00:00:00.000Z')
+
+      expect(snapshot.windows).toEqual([
+        expect.objectContaining({
+          label: 'Weekly',
+          limit: undefined,
+          remainingPercent: 88,
+          resetsAt: '2026-08-02T02:30:08.992Z',
+          used: undefined,
+          usedPercent: 12,
+          windowMinutes: 10_080,
+        }),
+        expect.objectContaining({
+          label: '5 hour',
+          limit: undefined,
+          remainingPercent: 100,
+          resetsAt: undefined,
+          used: undefined,
+          usedPercent: 0,
+          windowMinutes: 300,
+        }),
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('keeps unknown z.ai quota durations visible with their raw descriptors', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        limits: [
+          { number: 2, percentage: 17, type: 'TOKENS_LIMIT', unit: 9 },
+          { number: 4, percentage: 23, type: 'TIME_LIMIT', unit: 8 },
+        ],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-07-28T00:00:00.000Z')
+
+      expect(snapshot.windows.map(({ label }) => label)).toEqual([
+        'Tokens · unit 9 × 2',
+        'MCP · unit 8 × 4',
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
