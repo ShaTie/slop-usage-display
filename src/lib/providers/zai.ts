@@ -22,15 +22,17 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     const usedPercent = clampPercent(number(limit.percentage) ?? 0)
     const type = string(limit.type) ?? `limit-${index}`
     const normalized = normalizeValues(limit, type, usedPercent)
+    const window = windowMetadata(limit, type)
     windows.push({
       id: `${type.toLowerCase()}-${index}`,
-      label: type === 'TIME_LIMIT' ? 'MCP monthly' : (type === 'TOKENS_LIMIT' ? 'Tokens' : type),
+      label: window.label,
       limit: normalized.limit,
       remainingPercent: 100 - normalized.usedPercent,
       resetsAt: epoch(limit.nextResetTime, true),
       unit: normalized.unit,
       used: normalized.used,
       usedPercent: normalized.usedPercent,
+      windowMinutes: window.windowMinutes,
     })
   }
   return {
@@ -88,4 +90,39 @@ function quotaValues (
   const used = maximum === undefined || current === undefined ? undefined : Math.max(0, Math.min(maximum, current))
   const usedPercent = maximum && used !== undefined ? clampPercent(used / maximum * 100) : providerPercent
   return { limit: maximum, unit, used, usedPercent }
+}
+
+function rawWindowLabel (family: string, unit: number | undefined, windowSize: number | undefined): string {
+  return `${family} · unit ${unit ?? '?'} × ${windowSize ?? '?'}`
+}
+
+function windowMetadata (
+  limit: Record<string, unknown>,
+  type: string
+): Pick<UsageWindow, 'label' | 'windowMinutes'> {
+  const windowSize = number(limit.number)
+  const unit = number(limit.unit)
+  if (type === 'TOKENS_LIMIT') {
+    if (unit === 3 && windowSize !== undefined && windowSize > 0) {
+      return {
+        label: windowSize === 5 ? '5 hour' : `${windowSize} ${windowSize === 1 ? 'hour' : 'hours'}`,
+        windowMinutes: windowSize * 60,
+      }
+    }
+    if (unit === 6 && windowSize !== undefined && windowSize > 0) {
+      return {
+        label: windowSize === 1 ? 'Weekly' : `${windowSize} weeks`,
+        windowMinutes: windowSize * 7 * 24 * 60,
+      }
+    }
+    return { label: rawWindowLabel('Tokens', unit, windowSize) }
+  }
+  if (type === 'TIME_LIMIT') {
+    return {
+      label: unit === 5 && windowSize === 1
+        ? 'MCP monthly'
+        : rawWindowLabel('MCP', unit, windowSize),
+    }
+  }
+  return { label: type }
 }
