@@ -1,9 +1,9 @@
-import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import pathUtilities from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
-import { loadSessions, writeSession } from '../src/lib/sessions'
+import { loadSessions, persistSession, writeSession } from '../src/lib/sessions'
 
 describe('session storage', () => {
   it('loads valid accounts independently from invalid files', async () => {
@@ -24,4 +24,18 @@ describe('session storage', () => {
     const fileStat = await stat(path)
     expect(fileStat.mode & 0o777).toBe(0o600)
   })
+  it('reports an unwritable session directory instead of throwing', async () => {
+    const root = await mkdtemp(pathUtilities.join(tmpdir(), 'usage-sessions-'))
+    const directory = pathUtilities.join(root, 'codex')
+    await mkdir(directory)
+    await chmod(directory, 0o500)
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const path = pathUtilities.join(directory, 'one.json')
+    await expect(persistSession(path, { accessToken: 'token', label: 'one', provider: 'codex', version: 1 }))
+      .resolves.toBe(false)
+    expect(logged).toHaveBeenCalledOnce()
+    await chmod(directory, 0o700)
+  })
 })
+
+afterEach(() => { vi.restoreAllMocks() })

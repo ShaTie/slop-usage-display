@@ -66,6 +66,20 @@ export async function loadSessions (root: string): Promise<{ errors: SessionFile
   return { errors, sessions }
 }
 
+export async function persistSession (path: string, session: Session): Promise<boolean> {
+  try {
+    await writeSession(path, session)
+    return true
+  } catch (error) {
+    // A session directory the service cannot write to must not hide usage the
+    // provider already returned. Keep the refreshed token in memory for this
+    // process, report the cause once, and let the account render.
+    const reason = error instanceof Error ? error.message : String(error)
+    console.error(`Could not persist session ${path}: ${reason}`)
+    return false
+  }
+}
+
 export async function writeSession (path: string, session: Session): Promise<void> {
   await mkdir(pathUtilities.dirname(path), { recursive: true })
   const temporary = `${path}.${process.pid}.${Date.now()}.tmp`

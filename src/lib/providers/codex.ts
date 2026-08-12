@@ -1,6 +1,6 @@
 import type { AccountSnapshot, CodexSession, StoredSession, UsageWindow } from '../types'
 
-import { writeSession } from '../sessions'
+import { persistSession } from '../sessions'
 import { clampPercent, epoch, number, object, requestJson, string } from './http'
 
 const CLIENT_ID = 'app_EMoamEEZ73f0CkXaXp7hrann'
@@ -100,7 +100,7 @@ async function refresh (stored: StoredSession, session: CodexSession): Promise<C
     expiresAt: expiresIn ? new Date(Date.now() + expiresIn * 1000).toISOString() : session.expiresAt,
     refreshToken: string(result.refresh_token) ?? session.refreshToken,
   }
-  await writeSession(stored.path, updated)
+  await persistSession(stored.path, updated)
   return updated
 }
 

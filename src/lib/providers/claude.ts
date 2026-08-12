@@ -1,6 +1,6 @@
 import type { AccountSnapshot, ClaudeSession, StoredSession, UsageWindow } from '../types'
 
-import { writeSession } from '../sessions'
+import { persistSession } from '../sessions'
 import { clampPercent, number, object, requestJson, string } from './http'
 
 const CLIENT_ID = '9d1c250a-e61b-44d9-88ed-5944d1962f5e'
@@ -135,7 +135,7 @@ async function hydrateProfile (stored: StoredSession, session: ClaudeSession): P
       updated.subscriptionType === session.subscriptionType) {
     return session
   }
-  await writeSession(stored.path, updated)
+  await persistSession(stored.path, updated)
   return updated
 }
 
@@ -251,7 +251,7 @@ async function refresh (stored: StoredSession, session: ClaudeSession): Promise<
     refreshToken: string(result.refresh_token) ?? session.refreshToken,
     scopes,
   }
-  await writeSession(stored.path, updated)
+  await persistSession(stored.path, updated)
   return updated
 }
 

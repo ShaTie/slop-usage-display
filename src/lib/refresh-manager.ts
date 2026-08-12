@@ -2,6 +2,7 @@ import type { AccountSnapshot, UsageSnapshot } from './types'
 
 import { getConfig } from './config'
 import { fetchAccount } from './providers'
+import { ProviderError } from './providers/http'
 import { loadSessions } from './sessions'
 
 const MAX_CONCURRENCY = 5
@@ -105,21 +106,47 @@ export class RefreshManager {
   }
 }
 
+const PROVIDER_ERRORS: Record<ProviderError['code'], string> = {
+  auth: 'Authentication expired',
+  invalid_response: 'Provider response was invalid',
+  network: 'Provider request failed',
+  rate_limit: 'Provider rate limit reached',
+  server: 'Provider request failed',
+}
+
+function isFilesystemError (error: Error): boolean {
+  const code = (error as NodeJS.ErrnoException).code
+  return typeof code === 'string' && FILESYSTEM_CODES.has(code)
+}
+
 function sanitizedError (error: unknown): string {
+  if (error instanceof ProviderError) {
+    return PROVIDER_ERRORS[error.code]
+  }
   if (!(error instanceof Error)) {
     return 'Refresh failed'
   }
-  if (/auth|credential|unauthorized|expired/i.test(error.message)) {
-    return 'Authentication expired'
+  // Local failures used to be classified by matching the message text, which
+  // read a session path ending in `.json` as a malformed provider response and
+  // sent operators looking at the wrong system.
+  if (isFilesystemError(error)) {
+    return 'Session storage is not writable'
   }
-  if (/rate.?limit|429/i.test(error.message)) {
-    return 'Provider rate limit reached'
-  }
-  if (/invalid|parse|json|response/i.test(error.message)) {
-    return 'Provider response was invalid'
-  }
-  return 'Provider request failed'
+  return 'Refresh failed'
 }
+
+const FILESYSTEM_CODES = new Set([
+  'EACCES',
+  'EDQUOT',
+  'EISDIR',
+  'ELOOP',
+  'EMFILE',
+  'ENOENT',
+  'ENOSPC',
+  'ENOTDIR',
+  'EPERM',
+  'EROFS',
+])
 
 const globalRefresh = globalThis as typeof globalThis & { usageRefreshManager?: RefreshManager }
 export const refreshManager = globalRefresh.usageRefreshManager ??= new RefreshManager()
