@@ -55,6 +55,12 @@ function normalizeValues (limit: Record<string, unknown>, type: string, provider
   if (type === 'TOKENS_LIMIT') {
     return quotaValues(limit, providerPercent, 'tokens')
   }
+  // The Coding Plan quota endpoint reports token windows as CREDIT_LIMIT with
+  // the same unit/number encoding as TOKENS_LIMIT (verified 2026-09-21 against
+  // api.z.ai: unit 3 = hours, unit 6 = weeks), so both normalize identically.
+  if (type === 'CREDIT_LIMIT') {
+    return quotaValues(limit, providerPercent, 'tokens')
+  }
   return {
     limit: number(limit.number),
     unit: 'tokens',
@@ -102,7 +108,7 @@ function windowMetadata (
 ): Pick<UsageWindow, 'label' | 'windowMinutes'> {
   const windowSize = number(limit.number)
   const unit = number(limit.unit)
-  if (type === 'TOKENS_LIMIT') {
+  if (type === 'TOKENS_LIMIT' || type === 'CREDIT_LIMIT') {
     if (unit === 3 && windowSize !== undefined && windowSize > 0) {
       return {
         label: windowSize === 5 ? '5 hour' : `${windowSize} ${windowSize === 1 ? 'hour' : 'hours'}`,
@@ -115,7 +121,7 @@ function windowMetadata (
         windowMinutes: windowSize * 7 * 24 * 60,
       }
     }
-    return { label: rawWindowLabel('Tokens', unit, windowSize) }
+    return { label: rawWindowLabel(type === 'CREDIT_LIMIT' ? 'Credit' : 'Tokens', unit, windowSize) }
   }
   if (type === 'TIME_LIMIT') {
     return {

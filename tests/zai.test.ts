@@ -220,4 +220,60 @@ describe('z.ai usage', () => {
       vi.unstubAllGlobals()
     }
   })
+
+  it('maps the Coding Plan CREDIT_LIMIT windows to the shared time-window labels', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json({
+      code: 200,
+      data: {
+        level: 'max',
+        limits: [
+          {
+            currentValue: 449,
+            nextResetTime: 1_790_018_255_497,
+            number: 5,
+            percentage: 1,
+            remaining: 27550,
+            type: 'CREDIT_LIMIT',
+            unit: 3,
+            usage: 28000,
+          },
+          {
+            currentValue: 11139,
+            nextResetTime: 1_790_368_691_983,
+            number: 1,
+            percentage: 7,
+            remaining: 128860,
+            type: 'CREDIT_LIMIT',
+            unit: 6,
+            usage: 140000,
+          },
+        ],
+      },
+      success: true,
+    })))
+
+    try {
+      const snapshot = await fetchZai({
+        id: 'zai:test',
+        path: '/tmp/unused.json',
+        session: {
+          apiKey: 'token',
+          label: 'test',
+          provider: 'zai',
+          version: 1,
+        },
+      }, '2026-09-21T00:00:00.000Z')
+
+      expect(snapshot.windows.map(({ label, usedPercent, windowMinutes }) => ({
+        label,
+        usedPercent,
+        windowMinutes,
+      }))).toEqual([
+        { label: '5 hour', usedPercent: expect.closeTo(1.6035714285714285, 10), windowMinutes: 300 },
+        { label: 'Weekly', usedPercent: expect.closeTo(7.956428571428572, 10), windowMinutes: 10080 },
+      ])
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
 })
