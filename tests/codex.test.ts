@@ -109,4 +109,45 @@ describe('Codex usage', () => {
     expect(snapshot.plan).toBe('pro · 5x')
     vi.unstubAllGlobals()
   })
+
+  it('carries manual reset credits with their expiry into the snapshot', async () => {
+    const usageResponse = Response.json({
+      plan_type: 'plus',
+      rate_limit: { primary_window: weeklyWindow(30) },
+    })
+    const resetResponse = Response.json({
+      available_count: 1,
+      credits: [{
+        granted_at: '2026-09-22T20:46:48.744831Z',
+        expires_at: '2026-10-22T20:46:48.744831Z',
+        id: 'RateLimitResetCredit_test',
+        status: 'available',
+        title: 'Full reset',
+      }],
+    })
+    vi.stubGlobal('fetch', vi.fn()
+      .mockResolvedValueOnce(usageResponse)
+      .mockResolvedValueOnce(resetResponse))
+
+    const snapshot = await fetchCodex({
+      id: 'codex:test',
+      path: '/tmp/unused.json',
+      session: {
+        accessToken: 'token',
+        label: 'test',
+        provider: 'codex',
+        version: 1,
+      },
+    }, '2026-09-22T00:00:00.000Z')
+
+    expect(snapshot.resetCredits).toBe(1)
+    expect(snapshot.manualResetCredits).toEqual([{
+      grantedAt: '2026-09-22T20:46:48.744831Z',
+      expiresAt: '2026-10-22T20:46:48.744831Z',
+      id: 'RateLimitResetCredit_test',
+      status: 'available',
+      title: 'Full reset',
+    }])
+    vi.unstubAllGlobals()
+  })
 })

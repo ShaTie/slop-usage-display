@@ -1,5 +1,13 @@
 export const PROVIDERS = ['codex', 'claude', 'zai'] as const
 
+export interface ManualResetCredit {
+  expiresAt?: string | undefined
+  grantedAt?: string | undefined
+  id: string
+  status?: string | undefined
+  title?: string | undefined
+}
+
 export interface AccountSnapshot {
   balance?: number | undefined
   balanceUnit?: string | undefined
@@ -9,6 +17,7 @@ export interface AccountSnapshot {
   label: string
   lastAttemptAt: string
   lastRefreshAt?: string | undefined
+  manualResetCredits?: ManualResetCredit[] | undefined
   plan?: string | undefined
   provider: Provider
   resetCredits?: number | undefined

@@ -48,6 +48,22 @@ export async function fetchCodex (stored: StoredSession, now: string): Promise<A
   }
   const credits = object(usage.credits)
   const reset = object(resetRaw)
+  const manualResetCredits = Array.isArray(reset?.credits)
+    ? reset.credits.map(raw => {
+        const credit = object(raw)
+        const id = string(credit?.id)
+        if (!credit || !id) {
+          return undefined
+        }
+        return {
+          expiresAt: string(credit.expires_at),
+          grantedAt: string(credit.granted_at),
+          id,
+          status: string(credit.status),
+          title: string(credit.title),
+        }
+      }).filter(credit => credit !== undefined)
+    : undefined
   return {
     balance: number(credits?.balance),
     balanceUnit: 'credits',
@@ -56,6 +72,7 @@ export async function fetchCodex (stored: StoredSession, now: string): Promise<A
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
+    manualResetCredits: manualResetCredits?.length ? manualResetCredits : undefined,
     plan: planLabel(string(usage.plan_type)),
     provider: 'codex',
     resetCredits: number(reset?.available_count),

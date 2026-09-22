@@ -6,6 +6,12 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
     '# TYPE ai_usage_account_up gauge',
     '# HELP ai_usage_window_enabled Whether the provider reports that an optional usage window is enabled.',
     '# TYPE ai_usage_window_enabled gauge',
+    '# HELP ai_usage_codex_manual_reset_available Whether the account holds at least one manual rate-limit reset credit.',
+    '# TYPE ai_usage_codex_manual_reset_available gauge',
+    '# HELP ai_usage_codex_manual_reset_credits Number of manual rate-limit reset credits on the account.',
+    '# TYPE ai_usage_codex_manual_reset_credits gauge',
+    '# HELP ai_usage_codex_manual_reset_expires_timestamp_seconds When each manual reset credit expires and is lost.',
+    '# TYPE ai_usage_codex_manual_reset_expires_timestamp_seconds gauge',
   ]
   for (const account of snapshot.accounts) {
     const base = { account: account.label, email: account.email, plan: account.plan, provider: account.provider }
@@ -20,6 +26,19 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
     }
     if (account.resetCredits !== undefined) {
       lines.push(`ai_usage_codex_reset_credits${labels(base)} ${account.resetCredits}`)
+    }
+    if (account.manualResetCredits?.length) {
+      lines.push(`ai_usage_codex_manual_reset_available${labels(base)} 1`)
+      lines.push(`ai_usage_codex_manual_reset_credits${labels(base)} ${account.manualResetCredits.length}`)
+      for (const credit of account.manualResetCredits) {
+        const creditLabels = labels({
+          ...base,
+          credit_id: credit.id,
+          credit_status: credit.status,
+          credit_title: credit.title,
+        })
+        lines.push(`ai_usage_codex_manual_reset_expires_timestamp_seconds${creditLabels} ${timestamp(credit.expiresAt)}`)
+      }
     }
     for (const window of account.windows) {
       const windowLabels = { ...base, window: window.id, window_name: window.label }
