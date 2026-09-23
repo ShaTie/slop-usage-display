@@ -42,6 +42,7 @@ describe('Codex usage', () => {
       windowMinutes: 10_080,
     }))
     expect(snapshot.plan).toBe('plus')
+    expect(snapshot.multiplier).toBe(1)
     vi.unstubAllGlobals()
   })
 
@@ -107,6 +108,7 @@ describe('Codex usage', () => {
     }, '2026-07-13T00:00:00.000Z')
 
     expect(snapshot.plan).toBe('pro · 5x')
+    expect(snapshot.multiplier).toBe(5)
     vi.unstubAllGlobals()
   })
 

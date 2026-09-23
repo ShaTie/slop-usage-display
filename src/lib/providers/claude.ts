@@ -81,11 +81,17 @@ export async function fetchClaude (stored: StoredSession, now: string): Promise<
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
+    multiplier: planMultiplier(session),
     plan: planLabel(session),
     provider: 'claude',
     status: 'ok',
     windows,
   }
+}
+
+function planMultiplier (session: ClaudeSession): number {
+  const match = session.rateLimitTier?.match(/^default_claude_max_(\d+)x$/)
+  return match ? Number(match[1]) : 1
 }
 
 function currencyExponent (currency: string | undefined): number | undefined {

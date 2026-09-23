@@ -73,6 +73,7 @@ export async function fetchCodex (stored: StoredSession, now: string): Promise<A
     lastAttemptAt: now,
     lastRefreshAt: now,
     manualResetCredits: manualResetCredits?.length ? manualResetCredits : undefined,
+    multiplier: planMultiplier(string(usage.plan_type)),
     plan: planLabel(string(usage.plan_type)),
     provider: 'codex',
     resetCredits: number(reset?.available_count),
@@ -98,6 +99,20 @@ function planLabel (plan: string | undefined): string | undefined {
     return 'pro · 20x'
   }
   return plan
+}
+
+function planMultiplier (plan: string | undefined): number {
+  switch (plan?.trim().toLowerCase()) {
+    case 'pro': {
+      return 20
+    }
+    case 'prolite': {
+      return 5
+    }
+    default: {
+      return 1
+    }
+  }
 }
 
 async function refresh (stored: StoredSession, session: CodexSession): Promise<CodexSession> {

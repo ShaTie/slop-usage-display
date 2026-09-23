@@ -41,10 +41,25 @@ export async function fetchZai (stored: StoredSession, now: string): Promise<Acc
     label: session.label,
     lastAttemptAt: now,
     lastRefreshAt: now,
+    multiplier: planMultiplier(rawPlan),
     plan: planLabel(rawPlan),
     provider: 'zai',
     status: 'ok',
     windows,
+  }
+}
+
+function planMultiplier (plan: string | undefined): number {
+  switch (plan?.trim().toLowerCase()) {
+    case 'max': {
+      return 20
+    }
+    case 'pro': {
+      return 5
+    }
+    default: {
+      return 1
+    }
   }
 }
 

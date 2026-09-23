@@ -4,6 +4,8 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
   const lines = [
     '# HELP ai_usage_account_up Whether the latest account refresh succeeded.',
     '# TYPE ai_usage_account_up gauge',
+    '# HELP ai_usage_account_multiplier Subscription rate multiplier of the account (x1 / x5 / x20).',
+    '# TYPE ai_usage_account_multiplier gauge',
     '# HELP ai_usage_window_enabled Whether the provider reports that an optional usage window is enabled.',
     '# TYPE ai_usage_window_enabled gauge',
     '# HELP ai_usage_codex_manual_reset_available Whether the account holds at least one manual rate-limit reset credit.',
@@ -23,6 +25,9 @@ export function renderMetrics (snapshot: UsageSnapshot): string {
     )
     if (account.balance !== undefined) {
       lines.push(`ai_usage_balance${labels({ ...base, unit: account.balanceUnit })} ${account.balance}`)
+    }
+    if (account.multiplier !== undefined) {
+      lines.push(`ai_usage_account_multiplier${labels(base)} ${account.multiplier}`)
     }
     if (account.resetCredits !== undefined) {
       lines.push(`ai_usage_codex_reset_credits${labels(base)} ${account.resetCredits}`)

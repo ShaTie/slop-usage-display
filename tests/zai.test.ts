@@ -35,6 +35,7 @@ describe('z.ai usage', () => {
       }, '2026-07-13T00:00:00.000Z')
 
       expect(snapshot.plan).toBe('max · 20x')
+      expect(snapshot.multiplier).toBe(20)
       expect(snapshot.windows).toEqual([
         expect.objectContaining({
           id: 'time_limit-0',

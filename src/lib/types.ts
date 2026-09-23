@@ -18,6 +18,7 @@ export interface AccountSnapshot {
   lastAttemptAt: string
   lastRefreshAt?: string | undefined
   manualResetCredits?: ManualResetCredit[] | undefined
+  multiplier?: number | undefined
   plan?: string | undefined
   provider: Provider
   resetCredits?: number | undefined
